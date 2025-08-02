@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Minha Área - RifaPremia</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.0.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/gh/davidshimjs/qrcodejs/qrcode.min.js"></script>
+
+    <style>
+        body {
+            background-color: #f4f4f9;
+            font-family: Arial, sans-serif;
+        }
+
+        .user-container {
+            max-width: 800px;
+            margin: 40px auto;
+            padding: 30px;
+            background-color: #fff;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+        }
+
+        .user-header {
+            border-bottom: 1px solid #eee;
+            padding-bottom: 15px;
+            margin-bottom: 20px;
+        }
+
+        .user-header h3 {
+            font-weight: 700;
+            color: #5b189a;
+        }
+
+        .user-info p {
+            font-size: 1.1rem;
+            margin-bottom: 8px;
+        }
+
+        .rifa-historico h4 {
+            margin-top: 30px;
+            margin-bottom: 20px;
+            color: #3a256a;
+        }
+
+        .rifa-item {
+            background-color: #f9f9f9;
+            border: 1px solid #e0e0e0;
+            border-left: 5px solid;
+            padding: 15px;
+            margin-bottom: 15px;
+            border-radius: 8px;
+            line-height: 1.6;
+        }
+
+        .actions {
+            margin-top: 30px;
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+
+        .actions button,
+        .actions a {
+            padding: 10px 20px;
+            border-radius: 6px;
+            font-weight: 700;
+            text-decoration: none;
+            color: #fff;
+            border: none;
+            cursor: pointer;
+            text-align: center;
+        }
+
+        .logout-btn {
+            background-color: #dc3545;
+        }
+
+        .back-btn {
+            background-color: #22c55e;
+        }
+    </style>
+</head>
+
+<body>
+    <nav class="navbar navbar-dark" style="background: #5b189a;">
+        <div class="container-fluid" style="max-width: 1100px; margin: 0 auto;">
+            <a class="navbar-brand d-flex align-items-center gap-2" href="index.html"
+                style="font-weight:bold; font-size:1.3rem;">
+                <i class="fas fa-ticket-alt me-2"></i>RifaPremia
+            </a>
+        </div>
+    </nav>
+
+    <div class="container user-container" id="areaUsuario">
+        <div class="user-header">
+            <h3><i class="fas fa-user-circle"></i> Área do Usuário</h3>
+        </div>
+
+        <div class="user-info">
+            <p><strong>Nome:</strong> <span id="userNome"></span></p>
+            <p><strong>Email:</strong> <span id="userEmail"></span></p>
+            <p><strong>Telefone:</strong> <span id="userTelefone"></span></p>
+        </div>
+
+        <div class="rifa-historico">
+            <h4><i class="fas fa-history"></i> Histórico de Compras</h4>
+            <div id="rifaHistorico">
+            </div>
+        </div>
+
+        <div class="actions">
+            <a href="index.html" class="back-btn"><i class="fas fa-plus-circle"></i> Comprar mais números</a>
+            <button class="logout-btn" onclick="logout()"><i class="fas fa-sign-out-alt"></i> Sair</button>
+        </div>
+    </div>
+
+    <div id="pixModal"
+        style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); z-index:1000; justify-content:center; align-items:center;">
+        <div
+            style="background:white; padding:30px; border-radius:10px; text-align:center; max-width:400px; width: 90%; position:relative;">
+            <button onclick="document.getElementById('pixModal').style.display='none'"
+                style="position:absolute; top:10px; right:15px; background:none; border:none; font-size:1.5rem; cursor:pointer;">&times;</button>
+            <h3>Pague com PIX para Finalizar</h3>
+            <p>Escaneie o QR Code abaixo com o app do seu banco.</p>
+            <div id="qrcode"
+                style="display: inline-block; margin: 15px 0; border: 5px solid #fff; box-shadow: 0 0 10px rgba(0,0,0,0.1);">
+            </div>
+            <p>Ou use o Copia e Cola:</p>
+            <textarea id="pixCopiaCola" rows="4" style="width:100%; font-size:0.8rem; resize: none;"
+                readonly></textarea>
+            <button onclick="copiarPix()" style="margin-top:10px; padding: 8px 15px; cursor:pointer;">Copiar
+                Código</button>
+            <hr>
+            <p>Sua compra foi registrada como <strong>pendente</strong>.</p>
+        </div>
+    </div>
+
+
+    <script>
+        // ---- FUNÇÕES ESSENCIAIS ----
+
+        /**
+         * Gera uma quantidade de números únicos para um determinado produto da rifa.
+         */
+        function gerarNumerosUnicos(produto, quantidade) {
+            const chaveStorage = 'numerosVendidos_' + produto.replace(/\s/g, '_');
+            let numerosVendidos = JSON.parse(localStorage.getItem(chaveStorage)) || [];
+            const numerosGerados = [];
+            const min = 0, max = 9999;
+
+            while (numerosGerados.length < quantidade) {
+                let novoNumero = String(Math.floor(Math.random() * (max - min + 1)) + min).padStart(4, '0');
+                if (!numerosVendidos.includes(novoNumero) && !numerosGerados.includes(novoNumero)) {
+                    numerosGerados.push(novoNumero);
+                }
+            }
+
+            const listaAtualizada = numerosVendidos.concat(numerosGerados);
+            localStorage.setItem(chaveStorage, JSON.stringify(listaAtualizada));
+            return numerosGerados;
+        }
+
+        /**
+         * Gera um payload (texto) para um PIX estático.
+         */
+        function gerarPayloadPix(chavePix, nomeBeneficiario, cidadeBeneficiario, txid, valor) {
+            const formatarCampo = (id, valor) => {
+                const tamanho = String(valor.length).padStart(2, '0');
+                return `${id}${tamanho}${valor}`;
+            };
+            const payload = [
+                formatarCampo('00', '01'),
+                formatarCampo('26', formatarCampo('00', 'br.gov.bcb.pix') + formatarCampo('01', chavePix)),
+                formatarCampo('52', '0000'),
+                formatarCampo('53', '986'),
+                formatarCampo('54', valor.toFixed(2)),
+                formatarCampo('58', 'BR'),
+                formatarCampo('59', nomeBeneficiario.substring(0, 25)),
+                formatarCampo('60', cidadeBeneficiario.substring(0, 15)),
+                formatarCampo('62', formatarCampo('05', txid))
+            ].join('');
+            const crc16 = (payload) => {
+                let crc = 0xFFFF;
+                for (let i = 0; i < payload.length; i++) {
+                    crc ^= payload.charCodeAt(i) << 8;
+                    for (let j = 0; j < 8; j++) {
+                        crc = (crc & 0x8000) ? (crc << 1) ^ 0x1021 : crc << 1;
+                    }
+                }
+                return ('0000' + (crc & 0xFFFF).toString(16).toUpperCase()).slice(-4);
+            };
+            const crc = crc16(payload + '6304');
+            return payload + `6304${crc}`;
+        }
+
+        /**
+         * Exibe o modal com o QR Code.
+         */
+        function exibirPixModal(pixPayload) {
+            const qrcodeContainer = document.getElementById('qrcode');
+            qrcodeContainer.innerHTML = '';
+            new QRCode(qrcodeContainer, { text: pixPayload, width: 250, height: 250 });
+            document.getElementById('pixCopiaCola').value = pixPayload;
+            document.getElementById('pixModal').style.display = 'flex';
+        }
+
+        /**
+         * Copia o código PIX.
+         */
+        function copiarPix() {
+            const pixInput = document.getElementById('pixCopiaCola');
+            pixInput.select();
+            pixInput.setSelectionRange(0, 99999);
+            document.execCommand('copy');
+            alert('Código PIX copiado!');
+        }
+
+        /**
+         * Encontra uma compra específica e mostra o PIX para ela.
+         */
+        function mostrarPixParaCompra(compraId) {
+            const userEmail = localStorage.getItem('usuarioLogado');
+            const historico = JSON.parse(localStorage.getItem('rifaHistorico_' + userEmail)) || [];
+            const compra = historico.find(c => c.id === compraId);
+
+            if (compra && compra.status === 'Pendente de Pagamento') {
+                const dadosPix = {
+                    chavePix: 'seu-email-ou-chave-pix@aqui.com', // <<-- SUBSTITUA PELA SUA CHAVE PIX
+                    nomeBeneficiario: 'NOME DO BENEFICIARIO', // <<-- SUBSTITUA PELO SEU NOME
+                    cidadeBeneficiario: 'SAO PAULO', // <<-- SUBSTITUA PELA SUA CIDADE
+                    txid: `RIFA${compra.id}`,
+                    valor: compra.valor
+                };
+                const pixPayload = gerarPayloadPix(dadosPix.chavePix, dadosPix.nomeBeneficiario, dadosPix.cidadeBeneficiario, dadosPix.txid, dadosPix.valor);
+                exibirPixModal(pixPayload);
+            } else {
+                alert('Compra não encontrada ou já foi paga.');
+            }
+        }
+
+        /**
+         * Simula a confirmação de um pagamento para teste.
+         */
+        function confirmarPagamento(compraId) {
+            const userEmail = localStorage.getItem('usuarioLogado');
+            const chaveHistorico = 'rifaHistorico_' + userEmail;
+            let historico = JSON.parse(localStorage.getItem(chaveHistorico)) || [];
+            const compraIndex = historico.findIndex(c => c.id === compraId);
+
+            if (compraIndex !== -1) {
+                const compra = historico[compraIndex];
+                const numerosDaSorte = gerarNumerosUnicos(compra.produto, compra.quantidade);
+                compra.status = 'Pagamento Concluído';
+                compra.numeros = numerosDaSorte;
+                historico[compraIndex] = compra;
+                localStorage.setItem(chaveHistorico, JSON.stringify(historico));
+                alert('Pagamento confirmado com sucesso! Seus números foram gerados.');
+                location.reload();
+            } else {
+                alert('Erro: Compra não encontrada.');
+            }
+        }
+
+        function logout() {
+            localStorage.removeItem('usuarioLogado');
+            alert('Você saiu da sua conta.');
+            window.location.href = 'index.html';
+        }
+
+        // ---- LÓGICA PRINCIPAL AO CARREGAR A PÁGINA ----
+
+        document.addEventListener('DOMContentLoaded', function () {
+            const userEmail = localStorage.getItem('usuarioLogado');
+            if (!userEmail) {
+                alert('Nenhum usuário encontrado. Por favor, faça seu login ou cadastro.');
+                window.location.href = 'index.html';
+                return;
+            }
+
+            const dadosUsuario = JSON.parse(localStorage.getItem('usuario_' + userEmail));
+            if (dadosUsuario) {
+                document.getElementById('userNome').textContent = dadosUsuario.nome;
+                document.getElementById('userEmail').textContent = dadosUsuario.email;
+                document.getElementById('userTelefone').textContent = dadosUsuario.telefone;
+            }
+
+            const historico = JSON.parse(localStorage.getItem('rifaHistorico_' + userEmail)) || [];
+            const divHistorico = document.getElementById('rifaHistorico');
+            divHistorico.innerHTML = '';
+
+            if (historico.length === 0) {
+                divHistorico.innerHTML = '<p>Você ainda não tem nenhuma compra.</p>';
+            } else {
+                historico.slice().reverse().forEach((compra) => {
+                    const statusColor = compra.status === 'Pendente de Pagamento' ? '#ffc107' : '#28a745';
+                    let botoesAcaoHtml = '', numerosHtml = '';
+
+                    if (compra.status === 'Pendente de Pagamento') {
+                        botoesAcaoHtml = `
+                    <div style="margin-top:10px; display:flex; gap:10px; flex-wrap:wrap;">
+                        <button onclick="mostrarPixParaCompra(${compra.id})" style="padding: 5px 10px; background-color:#007bff; color:white; border:none; border-radius:5px; cursor:pointer;">Pagar com PIX</button>
+                        <button onclick="confirmarPagamento(${compra.id})" style="padding: 5px 10px; background-color:#28a745; color:white; border:none; border-radius:5px; cursor:pointer;">Confirmar Pagamento (Teste)</button>
+                        <button onclick="excluirCompra(${compra.id})" style="padding: 5px 10px; background-color:#dc3545; color:white; border:none; border-radius:5px; cursor:pointer;">Excluir</button>
+                    </div>
+                `;
+                    } else if (compra.status === 'Pagamento Concluído' && compra.numeros && compra.numeros.length > 0) {
+                        numerosHtml = `
+                    <div style="margin-top:10px; padding:8px; background-color:#e6fffa; border-radius:4px;">
+                        <strong>Números da Sorte:</strong> 
+                        <span style="font-weight:bold; color:#005c47;">${compra.numeros.join(', ')}</span>
+                    </div>
+                `;
+                    }
+
+                    divHistorico.innerHTML += `
+                <div class="rifa-item" style="border-left-color: ${statusColor};">
+                    <strong>Compra ID:</strong> ${compra.id}<br>
+                    <strong>Produto:</strong> ${compra.produto}<br>
+                    <strong>Data:</strong> ${compra.data}<br>
+                    <strong>Status: <span style="color:${statusColor}; font-weight:bold;">${compra.status}</span></strong><br>
+                    <strong>Valor:</strong> R$ ${compra.valor.toFixed(2)}<br>
+                    ${numerosHtml}
+                    ${botoesAcaoHtml}
+                </div>`;
+                });
+            }
+
+            const compraPendenteId = localStorage.getItem('compraPendenteId');
+            if (compraPendenteId) {
+                mostrarPixParaCompra(parseInt(compraPendenteId));
+                localStorage.removeItem('compraPendenteId');
+            }
+        });
+
+        // EM USUARIO.HTML, dentro do <script>
+        // Adicione esta nova função
+
+        /**
+         * Exclui uma compra específica do histórico do usuário.
+         * @param {number} compraId - O ID da compra a ser excluída.
+         */
+        function excluirCompra(compraId) {
+            // Pede uma confirmação final ao usuário
+            const confirmacao = confirm("Tem certeza de que deseja excluir esta reserva? Esta ação não pode ser desfeita.");
+
+            if (confirmacao) {
+                const userEmail = localStorage.getItem('usuarioLogado');
+                const chaveHistorico = 'rifaHistorico_' + userEmail;
+                let historico = JSON.parse(localStorage.getItem(chaveHistorico)) || [];
+
+                // Cria um novo array com todas as compras, exceto a que tem o ID para exclusão
+                const novoHistorico = historico.filter(c => c.id !== compraId);
+
+                // Salva o novo histórico (sem o item excluído) de volta no localStorage
+                localStorage.setItem(chaveHistorico, JSON.stringify(novoHistorico));
+
+                // Recarrega a página para refletir a remoção
+                alert('Reserva excluída com sucesso.');
+                location.reload();
+            }
+        }
+    </script>
+</body>
+
+</html>
